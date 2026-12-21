@@ -165,6 +165,56 @@ h1 {
   white-space: nowrap;
 }
 
+.ai-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  flex: none;
+}
+
+.ai-seg-btn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ai-seg-btn:hover {
+  color: var(--text);
+}
+
+.ai-seg-btn.is-active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ai-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.ai-dot.is-claude {
+  background: #d97757;
+}
+
+.ai-dot.is-gemini {
+  background: #4a8fe7;
+}
+
 .switch {
   position: relative;
   display: inline-block;

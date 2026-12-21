@@ -13,12 +13,14 @@
       getMultiBlockSelection,
       applyHighlight,
       clearHighlight,
+      applyProviderHighlights,
       publishQueuedQuote,
       publishSendNow,
       onPopupTargetChanged
     } = deps;
 
     let enabled = true;
+    let activeProvider = utils.DEFAULT_AI_PROVIDER;
     let pointerDown = false;
     let isPopupOpen = false;
     let activeText = null;
@@ -34,29 +36,41 @@
     }
 
     function syncHighlights() {
-      const allRanges = [];
+      const byProvider = { claude: [], gemini: [] };
+      const pushRanges = (ranges, provider) => {
+        const key = utils.normalizeAiProvider(provider);
+        for (const r of ranges || []) {
+          byProvider[key].push(r);
+        }
+      };
+
       for (const entry of queuedEntriesById.values()) {
-        for (const r of entry.ranges) {
-          allRanges.push(r);
-        }
+        pushRanges(entry.ranges, entry.provider);
       }
-      for (const ranges of pendingQueuedRanges.values()) {
-        for (const r of ranges) {
-          allRanges.push(r);
-        }
+      for (const pending of pendingQueuedRanges.values()) {
+        pushRanges(pending.ranges, pending.provider);
       }
-      // Only highlight the current selection once the user explicitly clicked "Preguntar a Claude".
+      // Only highlight the current selection once the user explicitly clicked "Preguntar a Claude/Gemini".
       if (isPopupOpen) {
-        for (const r of candidateRanges) {
-          allRanges.push(r);
-        }
+        pushRanges(candidateRanges, activeProvider);
+      }
+
+      const allRanges = [...byProvider.claude, ...byProvider.gemini];
+      if (typeof applyProviderHighlights === 'function') {
+        applyProviderHighlights(byProvider);
+        hasHighlight = allRanges.length > 0;
+        return;
       }
 
       if (allRanges.length > 0) {
-        applyHighlight(allRanges);
+        if (typeof applyHighlight === 'function') {
+          applyHighlight(allRanges);
+        }
         hasHighlight = true;
       } else if (hasHighlight) {
-        clearHighlight();
+        if (typeof clearHighlight === 'function') {
+          clearHighlight();
+        }
         hasHighlight = false;
       }
     }
@@ -164,29 +178,41 @@
         }
       },
 
+      setActiveProvider(nextProvider) {
+        const normalized = utils.normalizeAiProvider(nextProvider);
+        if (normalized === activeProvider) {
+          return;
+        }
+        activeProvider = normalized;
+        if (isPopupOpen) {
+          syncHighlights();
+        }
+      },
+
       setPopupOpen(open) {
         isPopupOpen = Boolean(open) && enabled;
         syncHighlights();
       },
 
-      queueCurrentSelection(note) {
+      queueCurrentSelection(note, providerOverride) {
         if (!activeText || typeof publishQueuedQuote !== 'function') {
           return null;
         }
         const quote = activeText;
         const trimmedNote = String(note ?? '').trim();
+        const provider = utils.normalizeAiProvider(providerOverride || activeProvider);
         const ranges = [...candidateRanges];
         const pendingKey = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         if (ranges.length > 0) {
-          pendingQueuedRanges.set(pendingKey, ranges);
+          pendingQueuedRanges.set(pendingKey, { ranges, provider });
         }
         isPopupOpen = false;
         activeText = null;
         candidateRanges = [];
         notifyPopupTarget(null);
-        publishQueuedQuote(quote, trimmedNote, ranges, pendingKey);
+        publishQueuedQuote(quote, trimmedNote, ranges, pendingKey, provider);
         syncHighlights();
-        return { quote, note: trimmedNote, ranges, pendingKey };
+        return { quote, note: trimmedNote, ranges, pendingKey, provider };
       },
 
       registerQueuedQuoteRanges(id, ranges, pendingKey, meta) {
@@ -203,24 +229,26 @@
           id,
           quote: String(meta?.quote ?? ''),
           note: String(meta?.note ?? ''),
+          provider: utils.normalizeAiProvider(meta?.provider || activeProvider),
           ranges
         });
         syncHighlights();
       },
 
-      sendCurrentSelectionNow(note) {
+      sendCurrentSelectionNow(note, providerOverride) {
         if (!activeText || typeof publishSendNow !== 'function') {
           return null;
         }
         const quote = activeText;
+        const provider = utils.normalizeAiProvider(providerOverride || activeProvider);
         const ranges = [...candidateRanges];
         isPopupOpen = false;
         activeText = null;
         candidateRanges = [];
         notifyPopupTarget(null);
         syncHighlights();
-        publishSendNow(quote, String(note ?? '').trim(), ranges);
-        return { quote, ranges };
+        publishSendNow(quote, String(note ?? '').trim(), ranges, provider);
+        return { quote, ranges, provider };
       },
 
       syncQueuedQuotes(queuedQuotes) {
@@ -234,6 +262,11 @@
             const fresh = byId.get(id);
             entry.quote = String(fresh.quote ?? entry.quote);
             entry.note = String(fresh.note ?? entry.note);
+            const nextProv = utils.normalizeAiProvider(fresh.provider || entry.provider);
+            if (nextProv !== entry.provider) {
+              entry.provider = nextProv;
+              changed = true;
+            }
           }
         }
         if (changed) {
@@ -277,6 +310,7 @@
       getState() {
         return {
           enabled,
+          activeProvider,
           pointerDown,
           activeText,
           hasHighlight,

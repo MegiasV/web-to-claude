@@ -1,15 +1,15 @@
 # Web-to-claude
 
-**Highlight anywhere on the web. Ask Claude (zero APIs) or save straight to Notion.**
+**Highlight anywhere on the web. Ask Claude or Gemini (zero AI APIs) or save straight to Notion.**
 
 [![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](manifest.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-2ea44f?style=flat-square)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-46%20passing%20(node%20--test)-2ea44f?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-51%20passing%20(node%20--test)-2ea44f?style=flat-square)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-e0a100?style=flat-square)](LICENSE)
 
-Web-to-claude is a lightweight, zero-dependency Chromium extension (Chrome, Edge, Brave, Arc) built for studying and researching across the web alongside **claude.ai** and **Notion**.
+Web-to-claude is a lightweight, zero-dependency Chromium extension (Chrome, Edge, Brave, Arc) built for studying and researching across the web alongside **claude.ai**, **gemini.google.com**, and **Notion**.
 
-It brings Claude's native inline *Reply* UX to **any web page**—letting you highlight text, write a note, stack multiple quotes into `claude.ai` using your existing Claude web subscription (**no Anthropic API keys or extra billing**), or persist color-coded highlights and notes to Notion without mutating the host page's DOM.
+It brings Claude's native inline *Reply* UX to **any web page**—letting you highlight text, write a note, stack multiple quotes into `claude.ai` or `gemini.google.com` using your existing web subscriptions (**no Anthropic or Gemini API keys or extra billing**), or persist color-coded highlights and notes to Notion without mutating the host page's DOM.
 
 ---
 
@@ -19,20 +19,21 @@ Studying technical documentation, articles, and Notion notes with an AI tutor us
 
 Web-to-claude solves both problems in one cohesive, native-feeling extension:
 
-- **Zero DOM mutation:** All highlights—both temporary Claude quotes and persistent multi-color Notion highlights—are rendered with the browser's **CSS Custom Highlight API** (`CSS.highlights`).
-- **Zero Anthropic APIs:** Context is delivered directly into your open `claude.ai` tab as a clean native `.txt` attachment card (`seleccion-web.txt`), keeping your chat history readable and using your existing Claude subscription.
+- **Zero DOM mutation:** All highlights—warm cream for Claude quotes, soft blue for Gemini quotes, and persistent multi-color Notion highlights—are rendered with the browser's **CSS Custom Highlight API** (`CSS.highlights`).
+- **Zero AI APIs:** Context is delivered directly into your open `claude.ai` or `gemini.google.com` tab as a clean native `.txt` attachment (`seleccion-web.txt`, with automatic inline fallback), keeping your chat history readable and using your existing web subscriptions.
 - **Zero runtime dependencies & zero build step:** Pure ES2022 JavaScript with UMD-lite modules that run directly in Chrome MV3 and are unit-tested with Node's built-in test runner (`node --test`).
 
 ---
 
 ## Key Features
 
-### 1. Web → Claude Study Bridge (No API Required)
-- **Discreet floating action bar** below any text selection (never overlaps Notion's top formatting bar and ignores `<input>` / `<textarea>` form fields).
-- **Opt-in highlighting:** Selecting text never auto-highlights or pollutes Claude until you click **Preguntar a Claude ↩**.
-- **Stackable quote chips (`Enter` / `+`):** Queue multiple quotes and notes—even across different websites—into `claude.ai` as dismissible chips above the composer (`💬 … ✕`), keeping every queued passage softly highlighted (`#FEF0D0` over white) until dismissed or sent.
-- **Direct send (`Ctrl + Enter` / `↑`):** Send a highlighted passage and note straight to your active `claude.ai` tab without switching windows.
-- **Clean `.txt` attachment delivery:** Automatically attaches context as `seleccion-web.txt` via Claude's native file input (with automatic fallback to inline ProseMirror insertion).
+### 1. Web → Claude & Gemini Study Bridge (No API Required)
+- **Smart auto-detected AI target + 1-click switch:** Automatically targets whichever AI tab (`claude.ai` or `gemini.google.com`) you focused last, and lets you switch in 1 click directly from the floating bar (`▾`) or the toolbar popup.
+- **Discreet floating action bar** below any text selection (never overlaps Notion's top formatting bar, hides while dragging, and ignores `<input>` / `<textarea>` form fields).
+- **Opt-in highlighting with per-AI tint:** Selecting text never auto-highlights until you click **Preguntar a Claude ↩** (warm `#FEF0D0` tint) or **Preguntar a Gemini ↩** (soft bluish tint).
+- **Provider-isolated stackable quote chips (`Enter` / `+`):** Queue multiple quotes and notes—even across different websites—into `claude.ai` or `gemini.google.com` as dismissible chips above the composer (`💬 … ✕`), isolated cleanly per AI when both are open side by side.
+- **Direct send (`Ctrl + Enter` / `↑`):** Send a highlighted passage and note straight to your active Claude or Gemini tab without switching windows.
+- **Clean `.txt` attachment delivery with automatic fallback:** Attempts native `seleccion-web.txt` attachment via file input / paste / drag-and-drop and seamlessly falls back to inline ProseMirror / Quill insertion when needed.
 
 ### 2. Persistent Web → Notion Highlighter
 - **4 quick highlight colors** (warm amber, green, blue, pink) + optional note, synced to your chosen Notion page via the official Notion API (`ntn_…` integration token).
@@ -51,13 +52,13 @@ Web-to-claude solves both problems in one cohesive, native-feeling extension:
 
 ```mermaid
 flowchart LR
-  subgraph Web["Any Web Page (http/https, excl. claude.ai)"]
+  subgraph Web["Any Web Page (http/https, excl. claude.ai & gemini.google.com)"]
     G["content/guard.js (document_start)"]
     W["content/notion.js (Shadow DOM UI)"]
     NC["shared/notion-controller.js"]
     PH["shared/page-highlights-controller.js"]
     TA["shared/text-anchor.js"]
-    CSSH["CSS.highlights API (zero DOM mutation)"]
+    CSSH["CSS.highlights API (Claude warm / Gemini blue / Notion colors)"]
     W --> NC
     W --> PH
     PH --> TA
@@ -65,8 +66,8 @@ flowchart LR
   end
 
   subgraph SW["background.js (MV3 Service Worker)"]
-    SS["chrome.storage.session (Claude quotes & atomic pendingSend)"]
-    SL["chrome.storage.local (Settings, Notion cache, page anchors)"]
+    SS["chrome.storage.session (Provider-scoped quotes & atomic pendingSend)"]
+    SL["chrome.storage.local (Settings, active AI, Notion cache, page anchors)"]
     NA["shared/notion-api.js (Serial save queue)"]
   end
 
@@ -77,8 +78,16 @@ flowchart LR
     C --> CC --> PM
   end
 
+  subgraph Gemini["gemini.google.com"]
+    GM["content/gemini.js (Shadow DOM chips)"]
+    GC["shared/claude-controller.js"]
+    QL["Quill (.ql-editor) + Attachment / Inline Fallback"]
+    GM --> GC --> QL
+  end
+
   W <-->|Messages + storage.onChanged| SW
   SW <-->|Messages + storage.onChanged| C
+  SW <-->|Messages + storage.onChanged| GM
   NA <-->|HTTPS| NotionAPI["api.notion.com/v1"]
 ```
 
@@ -87,9 +96,9 @@ flowchart LR
 2. **Compact node-level text anchoring ([shared/text-anchor.js](shared/text-anchor.js)):** Instead of allocating per-character arrays across the entire DOM (`O(chars)` memory), the indexer stores one entry per non-empty text node and resolves boundary offsets via binary search only for the winning prefix/suffix match. Restoration only runs when a saved highlight's `Range` is missing or disconnected.
 3. **Race-safe cross-tab orchestration ([background.js](background.js)):**
    - Stale clear protection (`expectedId`) prevents an older clear from wiping a newer selection.
-   - Atomic single-winner `CLAIM_PENDING_SEND` ensures `Ctrl + Enter` from any web page executes in **at most one** `claude.ai` tab even when multiple Claude tabs are open.
-4. **Synchronous-first ProseMirror insertion ([shared/claude-controller.js](shared/claude-controller.js)):** Avoids async paste-handler text duplication by prioritizing synchronous `execCommand('insertText')`, awaiting a tick before falling back to synthetic `ClipboardEvent('paste')`, and verifying with whitespace/NBSP-normalized comparison.
-5. **Testable UMD-lite architecture:** All core state machines and pure logic live in `shared/` with zero browser globals required, enabling a fast 45-test suite via Node's native `node --test`.
+   - Atomic single-winner `CLAIM_PENDING_SEND` scoped by provider ensures `Ctrl + Enter` from any web page executes in **at most one** matching `claude.ai` or `gemini.google.com` tab even when multiple AI tabs are open.
+4. **Synchronous-first ProseMirror / Quill insertion ([shared/claude-controller.js](shared/claude-controller.js)):** Avoids async paste-handler text duplication by prioritizing synchronous `execCommand('insertText')`, awaiting a tick before falling back to synthetic `ClipboardEvent('paste')`, and verifying with whitespace/NBSP-normalized comparison.
+5. **Testable UMD-lite architecture:** All core state machines and pure logic live in `shared/` with zero browser globals required, enabling a fast 51-test suite via Node's native `node --test`.
 
 ---
 
@@ -110,10 +119,11 @@ flowchart LR
 ├── content/
 │   ├── guard.js                          # document_start event isolation for extension inputs
 │   ├── notion.js / notion.css            # Unified Shadow DOM bar, Responder card, hover editor & CSS.highlights
-│   └── claude.js / claude.css            # Shadow DOM chip tray, .txt attachment injector & Send polling
+│   ├── claude.js / claude.css            # claude.ai Shadow DOM chip tray, .txt attachment injector & Send polling
+│   └── gemini.js / gemini.css            # gemini.google.com Shadow DOM chip tray, Quill insertion & Send polling
 ├── popup/
-│   └── popup.html / popup.css / popup.js # 2-tab toolbar popup (controls, page picker, page highlights, settings)
-├── tests/                                # 45 unit tests using built-in node:test (zero dependencies)
+│   └── popup.html / popup.css / popup.js # 2-tab toolbar popup (AI switcher, controls, page picker, highlights, settings)
+├── tests/                                # 51 unit tests using built-in node:test (zero dependencies)
 └── .github/workflows/ci.yml              # GitHub Actions CI (node --test + syntax check)
 ```
 
@@ -131,9 +141,9 @@ flowchart LR
 ### Keyboard Shortcuts
 | Shortcut | Action |
 | --- | --- |
-| `Enter` (in floating card) | Queue quote + note as chip in `claude.ai` without sending |
-| `Ctrl + Enter` (in floating card) | Send quote + note directly to `claude.ai` |
-| `Alt + Shift + H` | Save current text selection to Notion (works on `claude.ai` too) |
+| `Enter` (in floating card) | Queue quote + note as chip in `claude.ai` or `gemini.google.com` without sending |
+| `Ctrl + Enter` (in floating card) | Send quote + note directly to your active AI tab |
+| `Alt + Shift + H` | Save current text selection to Notion (works on `claude.ai` and `gemini.google.com` too) |
 | `Alt + Shift + N` | Open draggable floating page note for Notion |
 | `↑` / `↓` / `Enter` (in page picker) | Navigate and select Notion destination page |
 

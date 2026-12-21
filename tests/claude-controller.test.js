@@ -333,3 +333,61 @@ test('insertTextWithStrategies never duplicates text when paste handler commits 
   assert.equal(domCalls, 0);
 });
 
+test('isSendButtonElement recognizes Gemini send-button class and excludes Gemini toolbar actions', () => {
+  assert.equal(isSendButtonElement({ className: 'mdc-icon-button send-button submit', ariaLabel: '' }), true);
+  assert.equal(
+    isSendButtonElement({ className: 'send-button', disabled: true, ariaLabel: 'Send message' }),
+    false
+  );
+  assert.equal(
+    isSendButtonElement({ className: 'send-button', ariaDisabled: 'true', ariaLabel: 'Enviar' }),
+    false
+  );
+  assert.equal(isExcludedActionButton({ ariaLabel: 'Open upload file menu' }), true);
+  assert.equal(isExcludedActionButton({ ariaLabel: 'Subir archivo' }), true);
+  assert.equal(isExcludedActionButton({ ariaLabel: 'Microphone' }), true);
+});
+
+test('createClaudeController scopes queued quotes to its configured provider without affecting the other AI', async () => {
+  const calls = { attachedFiles: [], publishClearAll: [], uiUpdates: [] };
+  let editor = 'Explícamelo';
+  const geminiCtrl = createClaudeController({
+    provider: 'gemini',
+    getEditorText: () => editor,
+    attachContextFile: async (content, filename) => {
+      calls.attachedFiles.push({ content, filename });
+      return true;
+    },
+    prependPrefixToEditor: () => true,
+    setEditorText: (t) => {
+      editor = t;
+      return true;
+    },
+    triggerNativeSend: async () => true,
+    onStateUpdated: (snap) => calls.uiUpdates.push(snap),
+    publishClearAllContext: (p) => calls.publishClearAll.push(p)
+  });
+
+  geminiCtrl.syncState({
+    selection: null,
+    queuedQuotes: [
+      { id: 'c-1', quote: 'Solo Claude', note: 'Nota C', provider: 'claude' },
+      { id: 'g-1', quote: 'Solo Gemini', note: 'Nota G', provider: 'gemini' }
+    ]
+  });
+
+  assert.deepEqual(
+    geminiCtrl.getState().queuedQuotes.map((q) => q.id),
+    ['g-1']
+  );
+
+  const ev = makeEvent();
+  assert.equal(geminiCtrl.handleKeydown(ev), true);
+  await geminiCtrl.whenIdle();
+
+  assert.equal(calls.attachedFiles.length, 1);
+  assert.match(calls.attachedFiles[0].content, /Solo Gemini/);
+  assert.doesNotMatch(calls.attachedFiles[0].content, /Solo Claude/);
+  assert.deepEqual(calls.publishClearAll, [{ expectedSelectionId: undefined, expectedQuoteIds: ['g-1'] }]);
+});
+

@@ -284,6 +284,62 @@ test('does not show popup while dragging (pointerDown) and reveals it only after
   assert.equal(h.calls.popupTargets.at(-1), null);
 });
 
+test('separates Claude and Gemini highlight ranges via applyProviderHighlights (warm amber vs soft blue)', () => {
+  const providerHighlightCalls = [];
+  const published = [];
+  let nativeSel = null;
+
+  const ctrl = createNotionController({
+    hasFocus: () => true,
+    getNativeSelection: () => nativeSel,
+    getMultiBlockSelection: () => null,
+    applyProviderHighlights: (byProvider) =>
+      providerHighlightCalls.push({
+        claude: [...byProvider.claude],
+        gemini: [...byProvider.gemini]
+      }),
+    publishQueuedQuote: (quote, note, ranges, pendingKey, provider) =>
+      published.push({ quote, note, ranges, pendingKey, provider })
+  });
+
+  const rClaude = { id: 'rc' };
+  const rGemini = { id: 'rg' };
+
+  // Active provider defaults to claude -> opening card highlights under claude
+  nativeSel = { text: 'Texto para Claude', ranges: [rClaude] };
+  ctrl.onSelectionChange();
+  ctrl.setPopupOpen(true);
+  assert.deepEqual(providerHighlightCalls.at(-1), { claude: [rClaude], gemini: [] });
+
+  const q1 = ctrl.queueCurrentSelection('Pregunta Claude');
+  assert.equal(published[0].provider, 'claude');
+  ctrl.registerQueuedQuoteRanges('q-c', [rClaude], q1.pendingKey, {
+    quote: 'Texto para Claude',
+    note: 'Pregunta Claude',
+    provider: 'claude'
+  });
+
+  // Switch active provider to gemini -> opening card highlights rGemini under gemini while rClaude stays under claude
+  ctrl.setActiveProvider('gemini');
+  nativeSel = { text: 'Texto para Gemini', ranges: [rGemini] };
+  ctrl.onSelectionChange();
+  ctrl.setPopupOpen(true);
+  assert.deepEqual(providerHighlightCalls.at(-1), { claude: [rClaude], gemini: [rGemini] });
+
+  const q2 = ctrl.queueCurrentSelection('Pregunta Gemini');
+  assert.equal(published[1].provider, 'gemini');
+  ctrl.registerQueuedQuoteRanges('q-g', [rGemini], q2.pendingKey, {
+    quote: 'Texto para Gemini',
+    note: 'Pregunta Gemini',
+    provider: 'gemini'
+  });
+  assert.deepEqual(providerHighlightCalls.at(-1), { claude: [rClaude], gemini: [rGemini] });
+
+  // Dismissing Gemini quote clears only gemini highlight; Claude highlight remains untouched
+  ctrl.syncQueuedQuotes([{ id: 'q-c', quote: 'Texto para Claude', note: 'Pregunta Claude', provider: 'claude' }]);
+  assert.deepEqual(providerHighlightCalls.at(-1), { claude: [rClaude], gemini: [] });
+});
+
 
 
 

@@ -117,16 +117,20 @@ test('manifest.json is valid MV3 for all web pages (excluding claude.ai) with No
     assert.equal(info.hasIend, true, `Missing IEND: ${iconPath}`);
   }
 
-  assert.equal(manifest.content_scripts.length, 3);
+  assert.equal(manifest.content_scripts.length, 4);
   const guardScript = manifest.content_scripts[0];
   const webScript = manifest.content_scripts[1];
   const claudeScript = manifest.content_scripts[2];
+  const geminiScript = manifest.content_scripts[3];
   assert.equal(guardScript.run_at, 'document_start');
   assert.deepEqual(guardScript.js, ['content/guard.js']);
+  assert.ok(Array.isArray(guardScript.exclude_matches) && guardScript.exclude_matches.includes('https://gemini.google.com/*'));
   assert.ok(webScript.matches.includes('https://*/*'));
   assert.ok(webScript.matches.includes('http://*/*'));
   assert.ok(Array.isArray(webScript.exclude_matches) && webScript.exclude_matches.includes('https://claude.ai/*'));
+  assert.ok(webScript.exclude_matches.includes('https://gemini.google.com/*'));
   assert.ok(claudeScript.matches.includes('https://claude.ai/*'));
+  assert.ok(geminiScript.matches.includes('https://gemini.google.com/*'));
 
   for (const cs of manifest.content_scripts) {
     for (const jsPath of cs.js) {
@@ -348,6 +352,71 @@ test('background handler delegates Notion API messages cleanly', async () => {
   const saved = await handler.handleMessage({ type: utils.MSG.NOTION_SAVE_HIGHLIGHT, text: 'Hola', color: 'green' });
   assert.equal(saved.ok, true);
   assert.equal(saved.result.blockId, 'b1');
+});
+
+test('background handler auto-detects active AI provider, supports manual switching, and isolates CLAIM_PENDING_SEND by provider', async () => {
+  const mock = makeMockChrome();
+  const handler = createBackgroundHandler(mock.api, utils);
+
+  const initial = await handler.handleMessage({ type: utils.MSG.GET_STATE });
+  assert.equal(initial.activeAiProvider, 'claude');
+
+  // Focusing a Gemini tab auto-switches activeAiProvider to gemini
+  const regGem = await handler.handleMessage({
+    type: utils.MSG.REGISTER_AI_TAB,
+    provider: 'gemini',
+    instanceId: 'gemini-tab-1'
+  });
+  assert.equal(regGem.ok, true);
+  assert.equal(regGem.activeAiProvider, 'gemini');
+
+  // Queueing a quote without explicit provider inherits activeAiProvider ('gemini')
+  const qGem = await handler.handleMessage({
+    type: utils.MSG.ADD_QUEUED_QUOTE,
+    quote: 'Cita para Gemini',
+    note: 'Resume esto',
+    sourceInstanceId: 'web-1'
+  });
+  assert.equal(qGem.ok, true);
+  assert.equal(qGem.quote.provider, 'gemini');
+
+  // Manual switch back to Claude updates activeAiProvider and persists to local storage
+  const switched = await handler.handleMessage({
+    type: utils.MSG.SET_AI_PROVIDER,
+    provider: 'claude'
+  });
+  assert.equal(switched.ok, true);
+  assert.equal(switched.activeAiProvider, 'claude');
+  assert.equal(mock.localStore[utils.ACTIVE_AI_KEY], 'claude');
+
+  // Direct send to Gemini cannot be stolen by a Claude tab!
+  const sendGem = await handler.handleMessage({
+    type: utils.MSG.SEND_NOW,
+    provider: 'gemini',
+    quote: 'Pregunta directa Gemini',
+    note: 'Dame un ejemplo',
+    sourceInstanceId: 'web-1'
+  });
+  assert.equal(sendGem.ok, true);
+  assert.equal(sendGem.pendingSend.provider, 'gemini');
+  assert.equal(sendGem.pendingSend.preferredInstanceId, 'gemini-tab-1');
+
+  const wrongProviderClaim = await handler.handleMessage({
+    type: utils.MSG.CLAIM_PENDING_SEND,
+    commandId: sendGem.pendingSend.commandId,
+    provider: 'claude',
+    instanceId: 'claude-tab-1'
+  });
+  assert.equal(wrongProviderClaim.claimed, false);
+
+  const rightProviderClaim = await handler.handleMessage({
+    type: utils.MSG.CLAIM_PENDING_SEND,
+    commandId: sendGem.pendingSend.commandId,
+    provider: 'gemini',
+    instanceId: 'gemini-tab-1'
+  });
+  assert.equal(rightProviderClaim.claimed, true);
+  assert.equal(rightProviderClaim.pendingSend.quote, 'Pregunta directa Gemini');
 });
 
 

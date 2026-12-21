@@ -46,14 +46,32 @@ function createBackgroundHandler(chromeApi, utils, notionApi) {
       utils.STORAGE_KEY,
       utils.QUEUED_STORAGE_KEY,
       utils.PENDING_SEND_KEY,
-      utils.LAST_CLAUDE_KEY
+      utils.LAST_CLAUDE_KEY,
+      utils.ACTIVE_AI_KEY,
+      utils.LAST_AI_TABS_KEY
     ];
     const data = (await chromeApi.storage.session.get(keys)) || {};
+    let activeAiProvider = data[utils.ACTIVE_AI_KEY];
+    if (!activeAiProvider && chromeApi && chromeApi.storage && chromeApi.storage.local) {
+      try {
+        const localData = (await chromeApi.storage.local.get(utils.ACTIVE_AI_KEY)) || {};
+        activeAiProvider = localData[utils.ACTIVE_AI_KEY];
+      } catch (_err) {
+        // Ignore local read errors.
+      }
+    }
+    const rawTabs = data[utils.LAST_AI_TABS_KEY];
+    const lastActiveAiTabs = {
+      claude: (rawTabs && rawTabs.claude) || data[utils.LAST_CLAUDE_KEY] || null,
+      gemini: (rawTabs && rawTabs.gemini) || null
+    };
     return {
       selection: data[utils.STORAGE_KEY] || null,
       queuedQuotes: Array.isArray(data[utils.QUEUED_STORAGE_KEY]) ? data[utils.QUEUED_STORAGE_KEY] : [],
       pendingSend: data[utils.PENDING_SEND_KEY] || null,
-      lastActiveClaudeId: data[utils.LAST_CLAUDE_KEY] || null
+      lastActiveClaudeId: lastActiveAiTabs.claude,
+      activeAiProvider: utils.normalizeAiProvider(activeAiProvider),
+      lastActiveAiTabs
     };
   }
 
@@ -88,7 +106,9 @@ function createBackgroundHandler(chromeApi, utils, notionApi) {
       selection: state.selection,
       queuedQuotes: state.queuedQuotes,
       pendingSend: state.pendingSend,
-      lastActiveClaudeId: state.lastActiveClaudeId
+      lastActiveClaudeId: state.lastActiveClaudeId,
+      activeAiProvider: state.activeAiProvider,
+      lastActiveAiTabs: state.lastActiveAiTabs
     });
     return state;
   }
@@ -154,12 +174,50 @@ function createBackgroundHandler(chromeApi, utils, notionApi) {
       return { ok: true, ...state };
     }
 
-    if (msg.type === utils.MSG.REGISTER_CLAUDE_TAB) {
-      const claudeId = String(msg.claudeInstanceId ?? '').trim();
-      if (claudeId) {
-        await chromeApi.storage.session.set({ [utils.LAST_CLAUDE_KEY]: claudeId });
+    if (msg.type === utils.MSG.REGISTER_CLAUDE_TAB || msg.type === utils.MSG.REGISTER_AI_TAB) {
+      const provider =
+        msg.type === utils.MSG.REGISTER_CLAUDE_TAB
+          ? 'claude'
+          : utils.normalizeAiProvider(msg.provider);
+      const instanceId = String(msg.instanceId ?? msg.claudeInstanceId ?? '').trim();
+      const state = await readFullState();
+      const nextTabs = { ...state.lastActiveAiTabs };
+      if (instanceId) {
+        nextTabs[provider] = instanceId;
       }
-      return { ok: true, lastActiveClaudeId: claudeId || null };
+      const sessionPatch = { [utils.LAST_AI_TABS_KEY]: nextTabs };
+      if (provider === 'claude' && instanceId) {
+        sessionPatch[utils.LAST_CLAUDE_KEY] = instanceId;
+      }
+      const shouldActivate = msg.activate !== false;
+      const nextProvider = shouldActivate ? provider : state.activeAiProvider;
+      if (shouldActivate) {
+        sessionPatch[utils.ACTIVE_AI_KEY] = nextProvider;
+        if (chromeApi && chromeApi.storage && chromeApi.storage.local) {
+          await chromeApi.storage.local.set({ [utils.ACTIVE_AI_KEY]: nextProvider });
+        }
+      }
+      await chromeApi.storage.session.set(sessionPatch);
+      if (shouldActivate && nextProvider !== state.activeAiProvider) {
+        await broadcastState();
+      }
+      return {
+        ok: true,
+        provider,
+        activeAiProvider: nextProvider,
+        lastActiveClaudeId: nextTabs.claude,
+        lastActiveAiTabs: nextTabs
+      };
+    }
+
+    if (msg.type === utils.MSG.SET_AI_PROVIDER) {
+      const nextProvider = utils.normalizeAiProvider(msg.provider);
+      await chromeApi.storage.session.set({ [utils.ACTIVE_AI_KEY]: nextProvider });
+      if (chromeApi && chromeApi.storage && chromeApi.storage.local) {
+        await chromeApi.storage.local.set({ [utils.ACTIVE_AI_KEY]: nextProvider });
+      }
+      await broadcastState();
+      return { ok: true, activeAiProvider: nextProvider };
     }
 
     if (msg.type === utils.MSG.SET_SELECTION) {
@@ -195,10 +253,13 @@ function createBackgroundHandler(chromeApi, utils, notionApi) {
         return { ok: false, error: classified.status };
       }
       const state = await readFullState();
+      const provider = utils.normalizeAiProvider(msg.provider || state.activeAiProvider);
       const record = utils.createQueuedQuoteRecord(
         classified.text,
         msg.note,
-        msg.sourceInstanceId
+        msg.sourceInstanceId,
+        Date.now,
+        provider
       );
       const nextQueued = [...state.queuedQuotes, record];
       await chromeApi.storage.session.set({ [utils.QUEUED_STORAGE_KEY]: nextQueued });
@@ -282,14 +343,21 @@ function createBackgroundHandler(chromeApi, utils, notionApi) {
           await chromeApi.storage.session.set({ [utils.QUEUED_STORAGE_KEY]: filtered });
         }
       }
+      const provider = utils.normalizeAiProvider(msg.provider || state.activeAiProvider);
+      const preferredInstanceId =
+        (state.lastActiveAiTabs && state.lastActiveAiTabs[provider]) ||
+        (provider === 'claude' ? state.lastActiveClaudeId : null) ||
+        null;
       const timestamp = Date.now();
       const commandId = `cmd-${timestamp}-${Math.random().toString(36).slice(2, 8)}`;
       const pendingSend = {
         commandId,
+        provider,
         quote: classified.text,
         note: String(msg.note ?? '').trim(),
         sourceInstanceId: String(msg.sourceInstanceId ?? 'unknown'),
-        preferredClaudeId: state.lastActiveClaudeId || null,
+        preferredInstanceId,
+        preferredClaudeId: provider === 'claude' ? preferredInstanceId : null,
         timestamp
       };
       await chromeApi.storage.session.set({ [utils.PENDING_SEND_KEY]: pendingSend });
@@ -306,6 +374,13 @@ function createBackgroundHandler(chromeApi, utils, notionApi) {
       const state = await readFullState();
       if (!state.pendingSend || state.pendingSend.commandId !== cmdId) {
         return { ok: true, claimed: false };
+      }
+      if (msg.provider && !msg.force) {
+        const expected = utils.normalizeAiProvider(state.pendingSend.provider);
+        const claimer = utils.normalizeAiProvider(msg.provider);
+        if (expected !== claimer) {
+          return { ok: true, claimed: false };
+        }
       }
       claimedCommandIds.add(cmdId);
       if (claimedCommandIds.size > 50) {

@@ -9,12 +9,17 @@ test('exports expected constants and message types', () => {
   assert.equal(utils.MAX_SELECTION_LENGTH, 600);
   assert.equal(utils.CHIP_PREVIEW_LENGTH, 40);
   assert.equal(utils.HIGHLIGHT_NAME, 'notion-claude-sel');
+  assert.equal(utils.GEMINI_HIGHLIGHT_NAME, 'notion-gemini-sel');
   assert.equal(utils.STORAGE_KEY, 'activeSelection');
   assert.equal(utils.QUEUED_STORAGE_KEY, 'queuedQuotes');
   assert.equal(utils.PENDING_SEND_KEY, 'pendingSend');
   assert.equal(utils.LAST_CLAUDE_KEY, 'lastActiveClaudeId');
+  assert.equal(utils.ACTIVE_AI_KEY, 'activeAiProvider');
+  assert.equal(utils.LAST_AI_TABS_KEY, 'lastActiveAiTabs');
   assert.equal(utils.SETTINGS_STORAGE_KEY, 'nccSettings');
   assert.equal(utils.ATTACHMENT_FILENAME, 'seleccion-web.txt');
+  assert.deepEqual(utils.AI_PROVIDERS, ['claude', 'gemini']);
+  assert.equal(utils.DEFAULT_AI_PROVIDER, 'claude');
   assert.deepEqual(utils.MSG, {
     SET_SELECTION: 'NCC_SET_SELECTION',
     CLEAR_SELECTION: 'NCC_CLEAR_SELECTION',
@@ -29,6 +34,8 @@ test('exports expected constants and message types', () => {
     SEND_NOW: 'NCC_SEND_NOW',
     CLAIM_PENDING_SEND: 'NCC_CLAIM_PENDING_SEND',
     REGISTER_CLAUDE_TAB: 'NCC_REGISTER_CLAUDE_TAB',
+    REGISTER_AI_TAB: 'NCC_REGISTER_AI_TAB',
+    SET_AI_PROVIDER: 'NCC_SET_AI_PROVIDER',
     GET_SETTINGS: 'NCC_GET_SETTINGS',
     UPDATE_SETTINGS: 'NCC_UPDATE_SETTINGS',
     SETTINGS_CHANGED: 'NCC_SETTINGS_CHANGED',
@@ -194,5 +201,46 @@ test('createSelectionRecord and createQueuedQuoteRecord produce unique ids', () 
   assert.equal(q.note, 'Mi nota');
   assert.equal(q.sourceInstanceId, 'tab-1');
   assert.equal(q.timestamp, 2000);
+  assert.equal(q.provider, 'claude');
   assert.ok(q.id.startsWith('quote-2000-'));
+
+  const qGem = utils.createQueuedQuoteRecord('Cita G', 'Nota G', 'tab-1', () => 2001, 'gemini');
+  assert.equal(qGem.provider, 'gemini');
+});
+
+test('AI provider helpers identify Claude/Gemini hosts, exclude both from web bar, and filter quotes by provider', () => {
+  assert.equal(utils.normalizeAiProvider('gemini'), 'gemini');
+  assert.equal(utils.normalizeAiProvider('GEMINI'), 'gemini');
+  assert.equal(utils.normalizeAiProvider('claude'), 'claude');
+  assert.equal(utils.normalizeAiProvider('unknown'), 'claude');
+  assert.equal(utils.normalizeAiProvider(null), 'claude');
+
+  assert.equal(utils.isGeminiHost('gemini.google.com'), true);
+  assert.equal(utils.isGeminiHost('https://gemini.google.com/app/123'), true);
+  assert.equal(utils.isGeminiHost('claude.ai'), false);
+  assert.equal(utils.isAiHost('claude.ai'), true);
+  assert.equal(utils.isAiHost('gemini.google.com'), true);
+  assert.equal(utils.isAiHost('www.notion.so'), false);
+
+  const settings = utils.sanitizeSettings({
+    enabled: true,
+    mutedHosts: ['gemini.google.com', 'claude.ai', 'example.com']
+  });
+  assert.deepEqual(settings.mutedHosts, ['example.com']);
+  assert.equal(utils.isEnabledForHost(settings, 'gemini.google.com'), false);
+  assert.equal(utils.isEnabledForHost(settings, 'https://gemini.google.com/app'), false);
+
+  const mixed = [
+    { id: '1', quote: 'A', provider: 'claude' },
+    { id: '2', quote: 'B', provider: 'gemini' },
+    { id: '3', quote: 'C' } // legacy record without provider defaults to claude
+  ];
+  assert.deepEqual(
+    utils.filterQuotesForProvider(mixed, 'claude').map((x) => x.id),
+    ['1', '3']
+  );
+  assert.deepEqual(
+    utils.filterQuotesForProvider(mixed, 'gemini').map((x) => x.id),
+    ['2']
+  );
 });

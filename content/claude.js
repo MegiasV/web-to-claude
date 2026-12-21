@@ -80,6 +80,7 @@
       ariaDisabled: btn.getAttribute('aria-disabled'),
       ariaLabel: btn.getAttribute('aria-label') || btn.getAttribute('title') || '',
       testId: btn.getAttribute('data-testid') || '',
+      className: typeof btn.className === 'string' ? btn.className : '',
       type: btn.getAttribute('type') || '',
       textContent: btn.textContent || ''
     };
@@ -673,6 +674,7 @@
   }
 
   const controller = createClaudeController({
+    provider: 'claude',
     getEditorText: () => getEditorText(findMainEditor()),
     attachContextFile,
     prependPrefixToEditor,
@@ -704,12 +706,15 @@
     if (!pendingSend || !pendingSend.commandId || seenCommandIds.has(pendingSend.commandId)) {
       return;
     }
+    if (pendingSend.provider && utils.normalizeAiProvider(pendingSend.provider) !== 'claude') {
+      return;
+    }
     if (!findMainEditor()) {
       return;
     }
     seenCommandIds.add(pendingSend.commandId);
-    const isPreferred =
-      !pendingSend.preferredClaudeId || pendingSend.preferredClaudeId === claudeInstanceId;
+    const preferred = pendingSend.preferredInstanceId || pendingSend.preferredClaudeId;
+    const isPreferred = !preferred || preferred === claudeInstanceId;
     const delay = isPreferred ? 0 : 180;
 
     setTimeout(() => {
@@ -717,6 +722,8 @@
         {
           type: utils.MSG.CLAIM_PENDING_SEND,
           commandId: pendingSend.commandId,
+          provider: 'claude',
+          instanceId: claudeInstanceId,
           claudeInstanceId
         },
         (resp) => {
@@ -728,10 +735,13 @@
     }, delay);
   }
 
-  function registerActiveClaudeTab() {
+  function registerActiveClaudeTab(activate = true) {
     safeSendMessage({
-      type: utils.MSG.REGISTER_CLAUDE_TAB,
-      claudeInstanceId
+      type: utils.MSG.REGISTER_AI_TAB,
+      provider: 'claude',
+      instanceId: claudeInstanceId,
+      claudeInstanceId,
+      activate
     });
   }
 
@@ -921,6 +931,6 @@
     // Ignore if storage/runtime listeners are unavailable.
   }
 
-  registerActiveClaudeTab();
+  registerActiveClaudeTab(document.visibilityState === 'visible');
   hydrateState();
 })();

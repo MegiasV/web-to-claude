@@ -18,9 +18,11 @@
   };
 
   let currentSettings = utils.sanitizeSettings(null);
+  let activeAiProvider = utils.DEFAULT_AI_PROVIDER;
   let activeTab = null;
   let activeHost = '';
   let activeIsClaude = false;
+  let activeIsGemini = false;
   let notionToken = '';
   let notionTarget = null;
   let notionColor = 'yellow';
@@ -96,8 +98,25 @@
     $('tab-settings-btn').setAttribute('aria-selected', String(!mainActive));
   }
 
+  function renderAiProvider() {
+    const isGemini = activeAiProvider === 'gemini';
+    $('ai-btn-claude').classList.toggle('is-active', !isGemini);
+    $('ai-btn-gemini').classList.toggle('is-active', isGemini);
+    const dot = $('header-dot');
+    if (dot) {
+      dot.style.background = isGemini ? '#4a8fe7' : '';
+    }
+  }
+
+  async function selectAiProvider(provider) {
+    activeAiProvider = utils.normalizeAiProvider(provider);
+    renderAiProvider();
+    await sendMessage({ type: utils.MSG.SET_AI_PROVIDER, provider: activeAiProvider });
+  }
+
   function renderHeaderAndToggles() {
     $('toggle-global').checked = currentSettings.enabled;
+    const activeIsAi = activeIsClaude || activeIsGemini;
 
     if (!activeHost) {
       $('site-row').hidden = true;
@@ -107,6 +126,10 @@
       $('site-row').hidden = true;
       $('site-note').hidden = false;
       $('site-note').textContent = 'En claude.ai recibe tus citas; usa Alt+Shift+H para guardar texto de Claude en Notion.';
+    } else if (activeIsGemini) {
+      $('site-row').hidden = true;
+      $('site-note').hidden = false;
+      $('site-note').textContent = 'En gemini.google.com recibe tus citas; usa Alt+Shift+H para guardar texto de Gemini en Notion.';
     } else {
       $('site-row').hidden = false;
       $('site-note').hidden = true;
@@ -120,7 +143,7 @@
     if (!currentSettings.enabled) {
       badge.textContent = 'Pausado';
       badge.classList.add('is-off');
-    } else if (activeHost && !activeIsClaude && currentSettings.mutedHosts.includes(activeHost)) {
+    } else if (activeHost && !activeIsAi && currentSettings.mutedHosts.includes(activeHost)) {
       badge.textContent = 'Silenciado aquí';
       badge.classList.add('is-off');
     } else {
@@ -178,7 +201,7 @@
   async function renderPageHighlights() {
     const section = $('highlights-section');
     const list = $('page-highlights');
-    if (!notionToken || !activeHost || activeIsClaude || utils.isNotionHost(activeHost)) {
+    if (!notionToken || !activeHost || activeIsClaude || activeIsGemini || utils.isNotionHost(activeHost)) {
       section.hidden = true;
       return;
     }
@@ -445,8 +468,11 @@
     saveSettings({ ...currentSettings, enabled: $('toggle-global').checked });
   });
 
+  $('ai-btn-claude').addEventListener('click', () => selectAiProvider('claude'));
+  $('ai-btn-gemini').addEventListener('click', () => selectAiProvider('gemini'));
+
   $('toggle-site').addEventListener('change', () => {
-    if (!activeHost || activeIsClaude) {
+    if (!activeHost || activeIsClaude || activeIsGemini) {
       return;
     }
     const wantActive = $('toggle-site').checked;
@@ -572,9 +598,10 @@
   });
 
   async function init() {
-    const [tab, settingsResp, local] = await Promise.all([
+    const [tab, settingsResp, stateResp, local] = await Promise.all([
       queryActiveTab(),
       sendMessage({ type: utils.MSG.GET_SETTINGS }),
+      sendMessage({ type: utils.MSG.GET_STATE }),
       chrome.storage.local.get([
         'notionToken',
         'notionTarget',
@@ -582,7 +609,8 @@
         'notionPagesCache',
         'notionPinnedIds',
         'notionRecentIds',
-        'notionPickerSort'
+        'notionPickerSort',
+        utils.ACTIVE_AI_KEY
       ])
     ]);
 
@@ -590,9 +618,15 @@
     if (tab && tab.url) {
       activeHost = utils.normalizeHostname(tab.url);
       activeIsClaude = utils.isClaudeHost(activeHost);
+      activeIsGemini = utils.isGeminiHost(activeHost);
     }
     if (settingsResp && settingsResp.ok && settingsResp.settings) {
       currentSettings = utils.sanitizeSettings(settingsResp.settings);
+    }
+    if (stateResp && stateResp.ok && stateResp.activeAiProvider) {
+      activeAiProvider = utils.normalizeAiProvider(stateResp.activeAiProvider);
+    } else if (local[utils.ACTIVE_AI_KEY]) {
+      activeAiProvider = utils.normalizeAiProvider(local[utils.ACTIVE_AI_KEY]);
     }
     notionToken = local.notionToken || '';
     notionTarget = local.notionTarget || null;
@@ -605,6 +639,7 @@
       cacheFetchedAt = local.notionPagesCache.fetchedAt || 0;
     }
 
+    renderAiProvider();
     renderHeaderAndToggles();
     renderNotionSection();
     renderMutedSites();

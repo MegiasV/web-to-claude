@@ -7,10 +7,11 @@
       : root.NotionClaudeUtils;
 
   const EXCLUDED_BUTTON_RE =
-    /\b(stop|detener|parar|cancel|cancelar|attach|adjuntar|upload|subir|tool|herramienta|model|modelo|research|investigar|style|estilo|voice|voz|dictat|dictado|mic|micrófono|microfono|record|grabar|screenshot|captura|add|añadir|agregar|menu|menú|more|más|mas|remove|eliminar|quitar|close|cerrar|search|buscar|think|pensar|extended|extendido|project|proyecto)\b/i;
+    /\b(stop|detener|parar|cancel|cancelar|attach|adjuntar|upload|subir|tool|herramienta|model|modelo|research|investigar|style|estilo|voice|voz|dictat|dictado|mic|microphone|micrófono|microfono|record|grabar|screenshot|captura|add|añadir|agregar|menu|menú|more|más|mas|remove|eliminar|quitar|close|cerrar|search|buscar|think|pensar|extended|extendido|project|proyecto|canvas|imagen|image|video|live|directo)\b/i;
 
   const SEND_LABEL_RE = /\b(send|enviar|submit|mandar|publicar)\b/i;
   const SEND_TESTID_RE = /send|submit/i;
+  const SEND_CLASS_RE = /\bsend-button\b/i;
 
   function isExcludedActionButton(btnLike) {
     if (!btnLike) {
@@ -41,9 +42,15 @@
 
     const ariaLabel = String(btnLike.ariaLabel ?? '');
     const testId = String(btnLike.testId ?? '');
+    const className = String(btnLike.className ?? '');
     const type = String(btnLike.type ?? '').toLowerCase();
 
-    return SEND_LABEL_RE.test(ariaLabel) || SEND_TESTID_RE.test(testId) || type === 'submit';
+    return (
+      SEND_LABEL_RE.test(ariaLabel) ||
+      SEND_TESTID_RE.test(testId) ||
+      SEND_CLASS_RE.test(className) ||
+      type === 'submit'
+    );
   }
 
   function hasAnyContext(state) {
@@ -149,6 +156,7 @@
 
   function createClaudeController(deps) {
     const {
+      provider = null,
       getEditorText,
       attachContextFile,
       prependPrefixToEditor,
@@ -159,6 +167,7 @@
       publishRemoveQueuedQuote,
       publishClearAllContext
     } = deps;
+    const scopedProvider = provider ? utils.normalizeAiProvider(provider) : null;
 
     let activeSelection = null;
     let queuedQuotes = [];
@@ -269,10 +278,14 @@
           return;
         }
         const nextSel = 'selection' in state ? state.selection || null : activeSelection;
-        const nextQuotes =
+        const rawQuotes =
           'queuedQuotes' in state && Array.isArray(state.queuedQuotes)
             ? state.queuedQuotes
             : queuedQuotes;
+        const nextQuotes =
+          scopedProvider && 'queuedQuotes' in state && Array.isArray(state.queuedQuotes)
+            ? utils.filterQuotesForProvider(rawQuotes, scopedProvider)
+            : rawQuotes;
         const sig = buildStateSignature(nextSel, nextQuotes);
         if (sig === lastSignature) {
           return;

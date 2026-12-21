@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Web → Claude & Notion",
-  "version": "3.1.0",
-  "description": "Subraya texto en cualquier web para preguntar en claude.ai (sin APIs) o guardarlo con notas en tu Notion.",
+  "name": "Web → Claude, Gemini & Notion",
+  "version": "3.2.0",
+  "description": "Subraya texto en cualquier web para preguntar en claude.ai o gemini.google.com (sin APIs) o guardarlo con notas en tu Notion.",
   "permissions": [
     "storage",
     "activeTab",
@@ -12,7 +12,7 @@
     "https://api.notion.com/*"
   ],
   "action": {
-    "default_title": "Web → Claude & Notion",
+    "default_title": "Web → Claude, Gemini & Notion",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -49,7 +49,8 @@
         "http://*/*"
       ],
       "exclude_matches": [
-        "https://claude.ai/*"
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
       ],
       "js": [
         "content/guard.js"
@@ -62,7 +63,8 @@
         "http://*/*"
       ],
       "exclude_matches": [
-        "https://claude.ai/*"
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
       ],
       "js": [
         "shared/selection-utils.js",
@@ -88,6 +90,20 @@
       ],
       "css": [
         "content/claude.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "shared/selection-utils.js",
+        "shared/claude-controller.js",
+        "content/gemini.js"
+      ],
+      "css": [
+        "content/gemini.css"
       ],
       "run_at": "document_idle"
     }

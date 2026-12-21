@@ -1,7 +1,7 @@
 {
   "name": "web-to-claude",
-  "version": "3.1.0",
-  "description": "Zero-dependency Chrome/Edge Manifest V3 extension: highlight anywhere on the web, ask Claude without APIs, or save color-coded notes to Notion.",
+  "version": "3.2.0",
+  "description": "Zero-dependency Chrome/Edge Manifest V3 extension: highlight anywhere on the web, ask Claude or Gemini without APIs, or save color-coded notes to Notion.",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -9,12 +9,13 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node -e \"const cp=require('node:child_process');const files=['background.js','shared/selection-utils.js','shared/page-picker.js','shared/text-anchor.js','shared/notion-api.js','shared/notion-controller.js','shared/page-highlights-controller.js','shared/claude-controller.js','content/guard.js','content/notion.js','content/claude.js','popup/popup.js'];for(const f of files){const r=cp.spawnSync(process.execPath,['--check',f],{stdio:'inherit'});if(r.status!==0)process.exit(r.status);}console.log('Syntax OK ('+files.length+' files)');\""
+    "check": "node -e \"const cp=require('node:child_process');const files=['background.js','shared/selection-utils.js','shared/page-picker.js','shared/text-anchor.js','shared/notion-api.js','shared/notion-controller.js','shared/page-highlights-controller.js','shared/claude-controller.js','content/guard.js','content/notion.js','content/claude.js','content/gemini.js','popup/popup.js'];for(const f of files){const r=cp.spawnSync(process.execPath,['--check',f],{stdio:'inherit'});if(r.status!==0)process.exit(r.status);}console.log('Syntax OK ('+files.length+' files)');\""
   },
   "keywords": [
     "chrome-extension",
     "manifest-v3",
     "claude",
+    "gemini",
     "notion",
     "css-custom-highlight-api",
     "highlighter",

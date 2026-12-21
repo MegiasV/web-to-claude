@@ -4,12 +4,37 @@
   const MAX_SELECTION_LENGTH = 600;
   const CHIP_PREVIEW_LENGTH = 40;
   const HIGHLIGHT_NAME = 'notion-claude-sel';
+  const GEMINI_HIGHLIGHT_NAME = 'notion-gemini-sel';
   const STORAGE_KEY = 'activeSelection';
   const QUEUED_STORAGE_KEY = 'queuedQuotes';
   const PENDING_SEND_KEY = 'pendingSend';
   const LAST_CLAUDE_KEY = 'lastActiveClaudeId';
+  const ACTIVE_AI_KEY = 'activeAiProvider';
+  const LAST_AI_TABS_KEY = 'lastActiveAiTabs';
   const SETTINGS_STORAGE_KEY = 'nccSettings';
   const ATTACHMENT_FILENAME = 'seleccion-web.txt';
+  const AI_PROVIDERS = Object.freeze(['claude', 'gemini']);
+  const DEFAULT_AI_PROVIDER = 'claude';
+  const AI_PROVIDER_META = Object.freeze({
+    claude: Object.freeze({
+      id: 'claude',
+      name: 'Claude',
+      host: 'claude.ai',
+      accent: '#d97757',
+      accentHover: '#c06243',
+      buttonBg: '#c96442',
+      buttonHover: '#b55737'
+    }),
+    gemini: Object.freeze({
+      id: 'gemini',
+      name: 'Gemini',
+      host: 'gemini.google.com',
+      accent: '#4a8fe7',
+      accentHover: '#3578d4',
+      buttonBg: '#3b82f6',
+      buttonHover: '#2563eb'
+    })
+  });
   const NOTION_HL_PREFIX = 'ncc-hl-';
   const NOTION_HL_COLORS = Object.freeze([
     'yellow',
@@ -43,6 +68,8 @@
     SEND_NOW: 'NCC_SEND_NOW',
     CLAIM_PENDING_SEND: 'NCC_CLAIM_PENDING_SEND',
     REGISTER_CLAUDE_TAB: 'NCC_REGISTER_CLAUDE_TAB',
+    REGISTER_AI_TAB: 'NCC_REGISTER_AI_TAB',
+    SET_AI_PROVIDER: 'NCC_SET_AI_PROVIDER',
     GET_SETTINGS: 'NCC_GET_SETTINGS',
     UPDATE_SETTINGS: 'NCC_UPDATE_SETTINGS',
     SETTINGS_CHANGED: 'NCC_SETTINGS_CHANGED',
@@ -164,9 +191,29 @@
     return raw.toLowerCase();
   }
 
+  function normalizeAiProvider(raw) {
+    return String(raw ?? '').trim().toLowerCase() === 'gemini' ? 'gemini' : DEFAULT_AI_PROVIDER;
+  }
+
   function isClaudeHost(hostname) {
     const h = normalizeHostname(hostname);
     return h === 'claude.ai' || h.endsWith('.claude.ai');
+  }
+
+  function isGeminiHost(hostname) {
+    const h = normalizeHostname(hostname);
+    return h === 'gemini.google.com' || h.endsWith('.gemini.google.com');
+  }
+
+  function isAiHost(hostname) {
+    return isClaudeHost(hostname) || isGeminiHost(hostname);
+  }
+
+  function filterQuotesForProvider(queuedQuotes, provider) {
+    const target = normalizeAiProvider(provider);
+    return (Array.isArray(queuedQuotes) ? queuedQuotes : []).filter(
+      (q) => normalizeAiProvider(q && q.provider) === target
+    );
   }
 
   function isNotionHost(hostname) {
@@ -186,7 +233,7 @@
     const mutedHosts = [];
     for (const entry of Array.isArray(raw?.mutedHosts) ? raw.mutedHosts : []) {
       const host = normalizeHostname(entry);
-      if (host && !isClaudeHost(host) && !seen.has(host)) {
+      if (host && !isAiHost(host) && !seen.has(host)) {
         seen.add(host);
         mutedHosts.push(host);
       }
@@ -200,7 +247,7 @@
       return false;
     }
     const host = normalizeHostname(hostOrUrl);
-    if (!host || isClaudeHost(host)) {
+    if (!host || isAiHost(host)) {
       return false;
     }
     return !clean.mutedHosts.includes(host);
@@ -209,7 +256,7 @@
   function toggleMutedHost(settings, hostOrUrl) {
     const clean = sanitizeSettings(settings);
     const host = normalizeHostname(hostOrUrl);
-    if (!host || isClaudeHost(host)) {
+    if (!host || isAiHost(host)) {
       return clean;
     }
     const exists = clean.mutedHosts.includes(host);
@@ -240,13 +287,20 @@
     };
   }
 
-  function createQueuedQuoteRecord(quote, note, sourceInstanceId, nowFn = Date.now) {
+  function createQueuedQuoteRecord(
+    quote,
+    note,
+    sourceInstanceId,
+    nowFn = Date.now,
+    provider = DEFAULT_AI_PROVIDER
+  ) {
     const timestamp = nowFn();
     const rand = Math.random().toString(36).slice(2, 8);
     return {
       id: `quote-${timestamp}-${rand}`,
       quote: String(quote ?? '').trim(),
       note: String(note ?? '').trim(),
+      provider: normalizeAiProvider(provider),
       timestamp,
       sourceInstanceId: String(sourceInstanceId ?? 'unknown')
     };
@@ -256,12 +310,18 @@
     MAX_SELECTION_LENGTH,
     CHIP_PREVIEW_LENGTH,
     HIGHLIGHT_NAME,
+    GEMINI_HIGHLIGHT_NAME,
     STORAGE_KEY,
     QUEUED_STORAGE_KEY,
     PENDING_SEND_KEY,
     LAST_CLAUDE_KEY,
+    ACTIVE_AI_KEY,
+    LAST_AI_TABS_KEY,
     SETTINGS_STORAGE_KEY,
     ATTACHMENT_FILENAME,
+    AI_PROVIDERS,
+    DEFAULT_AI_PROVIDER,
+    AI_PROVIDER_META,
     NOTION_HL_PREFIX,
     NOTION_HL_COLORS,
     QUICK_NOTION_COLORS,
@@ -276,8 +336,12 @@
     hasPromptPrefix,
     formatContextPayload,
     normalizeHostname,
+    normalizeAiProvider,
     isClaudeHost,
+    isGeminiHost,
+    isAiHost,
     isNotionHost,
+    filterQuotesForProvider,
     sanitizeSettings,
     isEnabledForHost,
     toggleMutedHost,

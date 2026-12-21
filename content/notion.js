@@ -37,7 +37,11 @@
   let uiHost = null;
   let uiShadow = null;
   let barEl = null;
+  let aiSplitEl = null;
   let claudePillBtn = null;
+  let aiPillDotEl = null;
+  let aiPillLabelEl = null;
+  let aiSwitchBtn = null;
   let notionGroupEl = null;
   let destBtnEl = null;
   let pickerEl = null;
@@ -99,7 +103,13 @@
 
   let currentNotionTarget = null;
   let currentDefaultColor = 'yellow';
+  let activeAiProvider = utils.DEFAULT_AI_PROVIDER;
   let pageEnabled = true;
+
+  function getAiMeta(provider) {
+    const id = utils.normalizeAiProvider(provider || activeAiProvider);
+    return utils.AI_PROVIDER_META[id] || utils.AI_PROVIDER_META.claude;
+  }
 
   const pageUrlKey = () => `hl:${location.origin}${location.pathname}${location.search}`;
   const uid = () =>
@@ -152,26 +162,25 @@
     }
   }
 
-  function applyClaudeHighlight(ranges) {
+  function setSingleHighlight(name, ranges) {
     if (typeof CSS === 'undefined' || !CSS.highlights || typeof Highlight === 'undefined') {
       return;
     }
     const validRanges = (ranges || []).filter(isRangeConnected);
     if (validRanges.length === 0) {
-      CSS.highlights.delete(utils.HIGHLIGHT_NAME);
+      CSS.highlights.delete(name);
       return;
     }
     try {
-      CSS.highlights.set(utils.HIGHLIGHT_NAME, new Highlight(...validRanges));
+      CSS.highlights.set(name, new Highlight(...validRanges));
     } catch (_err) {
       // Ignore detached range errors.
     }
   }
 
-  function clearClaudeHighlight() {
-    if (typeof CSS !== 'undefined' && CSS.highlights) {
-      CSS.highlights.delete(utils.HIGHLIGHT_NAME);
-    }
+  function applyProviderHighlights(byProvider) {
+    setSingleHighlight(utils.HIGHLIGHT_NAME, byProvider && byProvider.claude);
+    setSingleHighlight(utils.GEMINI_HIGHLIGHT_NAME, byProvider && byProvider.gemini);
   }
 
   function applyNotionColorHighlights(colorMap) {
@@ -494,6 +503,44 @@
     }
   }
 
+  function renderAiProviderUi() {
+    const meta = getAiMeta(activeAiProvider);
+    const otherMeta = getAiMeta(activeAiProvider === 'claude' ? 'gemini' : 'claude');
+    if (aiPillDotEl) {
+      aiPillDotEl.style.background = meta.accent;
+    }
+    if (aiPillLabelEl) {
+      aiPillLabelEl.textContent = `Preguntar a ${meta.name} ↩`;
+    }
+    if (claudePillBtn) {
+      claudePillBtn.title = `Preguntar a ${meta.name} sobre este fragmento`;
+    }
+    if (aiSwitchBtn) {
+      aiSwitchBtn.title = `Cambiar a ${otherMeta.name}`;
+      aiSwitchBtn.setAttribute('aria-label', `Cambiar destino IA a ${otherMeta.name}`);
+    }
+    if (cardEl && cardMode === 'claude') {
+      cardEl.setAttribute('data-provider', meta.id);
+      if (cardSendBtn) {
+        cardSendBtn.title = `Enviar a ${meta.name} ahora (Ctrl+Intro)`;
+      }
+    }
+    if (hoverClaudeBtn) {
+      hoverClaudeBtn.title = `Añadir cita al chat de ${meta.name}`;
+      hoverClaudeBtn.setAttribute('aria-label', `Añadir cita al chat de ${meta.name}`);
+    }
+  }
+
+  function setActiveAiProvider(nextProvider, { publish = false } = {}) {
+    const normalized = utils.normalizeAiProvider(nextProvider);
+    activeAiProvider = normalized;
+    controller.setActiveProvider(normalized);
+    renderAiProviderUi();
+    if (publish) {
+      safeSendMessage({ type: utils.MSG.SET_AI_PROVIDER, provider: normalized });
+    }
+  }
+
   function setDotRowActive(row, activeColor) {
     if (!row) {
       return;
@@ -582,12 +629,24 @@
         transition: background 110ms ease;
       }
       .ncc-bar-btn:hover { background: rgba(128, 128, 128, 0.13); }
+      .ncc-ai-split {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+      }
+      .ncc-ai-switch {
+        padding: 4px 5px;
+        font-size: 11px;
+        opacity: 0.65;
+      }
+      .ncc-ai-switch:hover { opacity: 1; }
       .ncc-pill-dot {
         width: 7px;
         height: 7px;
         border-radius: 50%;
         background: #d97757;
         flex: none;
+        transition: background 140ms ease;
       }
       .ncc-sep {
         width: 1px;
@@ -850,7 +909,10 @@
       .ncc-btn-add:hover { background: rgba(128, 128, 128, 0.16); }
       .ncc-btn-send { background: #c96442; color: #ffffff; }
       .ncc-btn-send:hover { background: #b55737; }
+      .ncc-card[data-provider="gemini"] .ncc-btn-send { background: #3b82f6; }
+      .ncc-card[data-provider="gemini"] .ncc-btn-send:hover { background: #2563eb; }
       .ncc-status { margin-top: 6px; font-size: 11.5px; color: #c96442; }
+      .ncc-card[data-provider="gemini"] .ncc-status { color: #3b82f6; }
 
       /* Smooth inline-editable hover card (for both Claude quotes & Notion highlights) */
       .ncc-hover {
@@ -891,6 +953,10 @@
         border-color: rgba(201, 100, 66, 0.42);
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), 0 0 0 2px rgba(201, 100, 66, 0.1);
       }
+      .ncc-hover[data-theme="light"][data-provider="gemini"].is-editing {
+        border-color: rgba(66, 133, 244, 0.48);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), 0 0 0 2px rgba(66, 133, 244, 0.13);
+      }
       .ncc-hover[data-theme="dark"] {
         background: #262522;
         color: #f3efe6;
@@ -900,6 +966,10 @@
       .ncc-hover[data-theme="dark"].is-editing {
         border-color: rgba(224, 132, 98, 0.52);
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.56), 0 0 0 2px rgba(224, 132, 98, 0.14);
+      }
+      .ncc-hover[data-theme="dark"][data-provider="gemini"].is-editing {
+        border-color: rgba(116, 174, 255, 0.56);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.56), 0 0 0 2px rgba(116, 174, 255, 0.16);
       }
       .ncc-hover-top {
         display: flex;
@@ -1035,15 +1105,36 @@
       ev.stopPropagation();
     });
 
+    aiSplitEl = document.createElement('div');
+    aiSplitEl.className = 'ncc-ai-split';
+
     claudePillBtn = document.createElement('button');
     claudePillBtn.type = 'button';
     claudePillBtn.className = 'ncc-bar-btn';
-    claudePillBtn.innerHTML = '<span class="ncc-pill-dot"></span><span>Preguntar a Claude ↩</span>';
+    aiPillDotEl = document.createElement('span');
+    aiPillDotEl.className = 'ncc-pill-dot';
+    aiPillLabelEl = document.createElement('span');
+    claudePillBtn.appendChild(aiPillDotEl);
+    claudePillBtn.appendChild(aiPillLabelEl);
     claudePillBtn.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       openCard('claude');
     });
+
+    aiSwitchBtn = document.createElement('button');
+    aiSwitchBtn.type = 'button';
+    aiSwitchBtn.className = 'ncc-bar-btn ncc-ai-switch';
+    aiSwitchBtn.textContent = '▾';
+    aiSwitchBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const next = activeAiProvider === 'claude' ? 'gemini' : 'claude';
+      setActiveAiProvider(next, { publish: true });
+    });
+
+    aiSplitEl.appendChild(claudePillBtn);
+    aiSplitEl.appendChild(aiSwitchBtn);
 
     notionGroupEl = document.createElement('div');
     notionGroupEl.className = 'ncc-notion-group';
@@ -1088,7 +1179,7 @@
     notionGroupEl.appendChild(notionNoteBtn);
     notionGroupEl.appendChild(destBtnEl);
 
-    barEl.appendChild(claudePillBtn);
+    barEl.appendChild(aiSplitEl);
     barEl.appendChild(notionGroupEl);
 
     // 2. Quick Destination Picker Dropdown
@@ -1536,6 +1627,7 @@
       document.documentElement.appendChild(uiHost);
     }
     renderDestLabel();
+    renderAiProviderUi();
   }
 
   // ---------- Destination picker (cached, sectioned, fuzzy, keyboard-navigable) ----------
@@ -2030,10 +2122,12 @@
     }
     cancelHoverSave();
     const entry = hoveredItem.entry;
+    const targetProvider = utils.normalizeAiProvider(entry.provider || activeAiProvider);
     const latestNote = hoverInputEl ? String(hoverInputEl.value ?? '').trim() : entry.note;
     hideHoverCard(true);
     safeSendMessage({
       type: utils.MSG.SEND_NOW,
+      provider: targetProvider,
       quote: entry.quote,
       note: latestNote,
       removeQueuedId: entry.id,
@@ -2046,12 +2140,15 @@
       return;
     }
     commitHoverEdit();
+    const targetProvider = utils.normalizeAiProvider(activeAiProvider);
+    const meta = getAiMeta(targetProvider);
     const quote = String(hoveredItem.entry.raw || hoveredItem.entry.text || '').trim();
     const note = hoverInputEl ? String(hoverInputEl.value ?? '').trim() : String(hoveredItem.entry.note ?? '').trim();
     const trimmedForClaude = quote.length > utils.MAX_SELECTION_LENGTH ? `${quote.slice(0, utils.MAX_SELECTION_LENGTH - 1)}…` : quote;
     safeSendMessage(
       {
         type: utils.MSG.ADD_QUEUED_QUOTE,
+        provider: targetProvider,
         quote: trimmedForClaude,
         note,
         sourceInstanceId: instanceId
@@ -2059,7 +2156,7 @@
       (resp) => {
         if (resp && resp.ok) {
           hideHoverCard(false);
-          showToast('✓ Añadido al chat de Claude');
+          showToast(`✓ Añadido al chat de ${meta.name}`);
         }
       }
     );
@@ -2160,13 +2257,19 @@
     hoverEl.setAttribute('data-theme', detectTheme());
 
     if (kind === 'claude') {
+      const entryMeta = getAiMeta(entry.provider || activeAiProvider);
+      hoverEl.setAttribute('data-provider', entryMeta.id);
       hoverSendClaudeBtn.hidden = false;
+      hoverSendClaudeBtn.title = `Enviar a ${entryMeta.name} ahora`;
+      hoverSendClaudeBtn.setAttribute('aria-label', `Enviar a ${entryMeta.name} ahora`);
       hoverFooterEl.hidden = true;
     } else {
+      hoverEl.removeAttribute('data-provider');
       hoverSendClaudeBtn.hidden = true;
       hoverFooterEl.hidden = false;
       hoverOpenNotionBtn.hidden = !(entry.blockId && entry.targetId);
       setDotRowActive(hoverColorRowEl, entry.color || 'yellow');
+      renderAiProviderUi();
     }
 
     if (switching || !isHoverEditing) {
@@ -2252,16 +2355,17 @@
     }
 
     barEl.setAttribute('data-theme', detectTheme());
-    claudePillBtn.hidden = !allowClaude;
+    aiSplitEl.hidden = !allowClaude;
     notionGroupEl.hidden = !allowNotion;
     const sep = notionGroupEl.querySelector('.ncc-sep');
     if (sep) {
       sep.hidden = !allowClaude;
     }
+    renderAiProviderUi();
     renderDestLabel();
     cardEl.hidden = true;
     barEl.hidden = false;
-    const widthEst = allowNotion ? (allowClaude ? 415 : 245) : 185;
+    const widthEst = allowNotion ? (allowClaude ? 435 : 245) : 205;
     positionElementNearRect(barEl, rect, widthEst, 40);
   }
 
@@ -2288,6 +2392,8 @@
     statusEl.hidden = true;
 
     if (mode === 'claude') {
+      const meta = getAiMeta(activeAiProvider);
+      cardEl.setAttribute('data-provider', meta.id);
       cardColorRowEl.hidden = true;
       noteInputEl.placeholder = 'Escribe tu pregunta o nota...';
       cardHintEl.textContent = 'Intro añadir · Ctrl+Intro enviar';
@@ -2295,8 +2401,9 @@
       cardAddBtn.textContent = '+';
       cardAddBtn.title = 'Añadir al chat sin enviar (Intro)';
       cardSendBtn.textContent = '↑';
-      cardSendBtn.title = 'Enviar a Claude ahora (Ctrl+Intro)';
+      cardSendBtn.title = `Enviar a ${meta.name} ahora (Ctrl+Intro)`;
     } else {
+      cardEl.removeAttribute('data-provider');
       cardNotionColor = currentDefaultColor || 'yellow';
       cardColorRowEl.hidden = false;
       setDotRowActive(cardColorRowEl, cardNotionColor);
@@ -2345,11 +2452,14 @@
     if (!capturedTarget || !capturedTarget.text) {
       return;
     }
-    showCardStatus('Enviando a Claude…');
+    const sendProvider = utils.normalizeAiProvider(activeAiProvider);
+    const meta = getAiMeta(sendProvider);
+    showCardStatus(`Enviando a ${meta.name}…`);
 
     safeSendMessage(
       {
         type: utils.MSG.SEND_NOW,
+        provider: sendProvider,
         quote: capturedTarget.text,
         note: String(note ?? '').trim(),
         sourceInstanceId: instanceId
@@ -2371,11 +2481,14 @@
               safeSendMessage({
                 type: utils.MSG.CLAIM_PENDING_SEND,
                 commandId: cmdId,
+                provider: sendProvider,
+                force: true,
                 claudeInstanceId: 'web-fallback'
               });
               safeSendMessage(
                 {
                   type: utils.MSG.ADD_QUEUED_QUOTE,
+                  provider: sendProvider,
                   quote: capturedTarget.text,
                   note: String(note ?? '').trim(),
                   sourceInstanceId: instanceId
@@ -2384,16 +2497,17 @@
                   if (addResp && addResp.ok && addResp.quote) {
                     controller.registerQueuedQuoteRanges(addResp.quote.id, capturedTarget.ranges, null, {
                       quote: capturedTarget.text,
-                      note: String(note ?? '').trim()
+                      note: String(note ?? '').trim(),
+                      provider: sendProvider
                     });
                   }
                 }
               );
-              controller.sendCurrentSelectionNow(note);
-              showCardStatus('Abre claude.ai: guardado como chip listo para enviar.');
+              controller.sendCurrentSelectionNow(note, sendProvider);
+              showCardStatus(`Abre ${meta.host}: guardado como chip listo para enviar.`);
               setTimeout(() => hideAllSelectionPopup(), 1600);
             } else {
-              controller.sendCurrentSelectionNow(note);
+              controller.sendCurrentSelectionNow(note, sendProvider);
               hideAllSelectionPopup();
               try {
                 window.getSelection()?.removeAllRanges();
@@ -2407,25 +2521,30 @@
     );
   }
 
-  // ---------- Claude selection controller ----------
+  // ---------- AI selection controller ----------
   const controller = createNotionController({
     instanceId,
     hasFocus: () => document.hasFocus(),
     getNativeSelection,
     getMultiBlockSelection,
-    applyHighlight: applyClaudeHighlight,
-    clearHighlight: clearClaudeHighlight,
-    publishQueuedQuote(quote, note, ranges, pendingKey) {
+    applyProviderHighlights,
+    publishQueuedQuote(quote, note, ranges, pendingKey, provider) {
+      const targetProvider = utils.normalizeAiProvider(provider || activeAiProvider);
       safeSendMessage(
         {
           type: utils.MSG.ADD_QUEUED_QUOTE,
+          provider: targetProvider,
           quote,
           note,
           sourceInstanceId: instanceId
         },
         (resp) => {
           if (resp && resp.ok && resp.quote) {
-            controller.registerQueuedQuoteRanges(resp.quote.id, ranges, pendingKey, { quote, note });
+            controller.registerQueuedQuoteRanges(resp.quote.id, ranges, pendingKey, {
+              quote,
+              note,
+              provider: resp.quote.provider || targetProvider
+            });
           } else {
             controller.registerQueuedQuoteRanges(null, [], pendingKey);
           }
@@ -2682,12 +2801,20 @@
   try {
     if (chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName === 'session' && changes[utils.QUEUED_STORAGE_KEY]) {
-          syncQueuedAndHover(changes[utils.QUEUED_STORAGE_KEY].newValue || []);
+        if (areaName === 'session') {
+          if (changes[utils.QUEUED_STORAGE_KEY]) {
+            syncQueuedAndHover(changes[utils.QUEUED_STORAGE_KEY].newValue || []);
+          }
+          if (changes[utils.ACTIVE_AI_KEY] && changes[utils.ACTIVE_AI_KEY].newValue) {
+            setActiveAiProvider(changes[utils.ACTIVE_AI_KEY].newValue);
+          }
         }
         if (areaName === 'local') {
           if (changes[utils.SETTINGS_STORAGE_KEY]) {
             applySettings(changes[utils.SETTINGS_STORAGE_KEY].newValue);
+          }
+          if (changes[utils.ACTIVE_AI_KEY] && changes[utils.ACTIVE_AI_KEY].newValue) {
+            setActiveAiProvider(changes[utils.ACTIVE_AI_KEY].newValue);
           }
           if (changes.notionTarget) {
             currentNotionTarget = changes.notionTarget.newValue || null;
@@ -2704,8 +2831,13 @@
         if (!msg) {
           return false;
         }
-        if (msg.type === utils.MSG.STATE_CHANGED && 'queuedQuotes' in msg) {
-          syncQueuedAndHover(msg.queuedQuotes || []);
+        if (msg.type === utils.MSG.STATE_CHANGED) {
+          if ('queuedQuotes' in msg) {
+            syncQueuedAndHover(msg.queuedQuotes || []);
+          }
+          if (msg.activeAiProvider) {
+            setActiveAiProvider(msg.activeAiProvider);
+          }
           return false;
         }
         if (msg.type === utils.MSG.SETTINGS_CHANGED) {
@@ -2800,14 +2932,22 @@
 
   // Initial hydration
   chrome.storage.local
-    .get(['notionTarget', 'notionColor', utils.SETTINGS_STORAGE_KEY])
+    .get(['notionTarget', 'notionColor', utils.SETTINGS_STORAGE_KEY, utils.ACTIVE_AI_KEY])
     .then((stored) => {
       currentNotionTarget = stored.notionTarget || null;
       currentDefaultColor = stored.notionColor || 'yellow';
+      if (stored[utils.ACTIVE_AI_KEY]) {
+        setActiveAiProvider(stored[utils.ACTIVE_AI_KEY]);
+      }
       applySettings(stored[utils.SETTINGS_STORAGE_KEY]);
       renderDestLabel();
     })
     .catch(() => {});
 
+  safeSendMessage({ type: utils.MSG.GET_STATE }, (resp) => {
+    if (resp && resp.ok && resp.activeAiProvider) {
+      setActiveAiProvider(resp.activeAiProvider);
+    }
+  });
   safeSendMessage({ type: utils.MSG.CLEAR_SELECTION });
 })();

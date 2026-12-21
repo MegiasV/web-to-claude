@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Web → Claude &amp; Notion</title>
+    <title>Web → Claude, Gemini &amp; Notion</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <main class="app">
       <header class="header">
         <div class="title-wrap">
-          <span class="dot" aria-hidden="true"></span>
-          <h1>Web → Claude &amp; Notion</h1>
+          <span id="header-dot" class="dot" aria-hidden="true"></span>
+          <h1>Web → IA &amp; Notion</h1>
         </div>
         <span id="status-badge" class="badge">Activo</span>
       </header>
@@ -26,12 +26,27 @@
         <div class="row">
           <div class="row-copy">
             <div class="row-title">Extensión activa</div>
-            <div class="row-sub">Claude + Notion en cualquier web</div>
+            <div class="row-sub">Claude, Gemini y Notion en cualquier web</div>
           </div>
           <label class="switch">
             <input id="toggle-global" type="checkbox" checked />
             <span class="slider"></span>
           </label>
+        </div>
+
+        <div class="row">
+          <div class="row-copy">
+            <div class="row-title">Destino IA</div>
+            <div class="row-sub">Autodetectado o elige aquí</div>
+          </div>
+          <div class="ai-segment" role="group" aria-label="Destino IA">
+            <button id="ai-btn-claude" type="button" class="ai-seg-btn is-active" data-provider="claude">
+              <span class="ai-dot is-claude" aria-hidden="true"></span>Claude
+            </button>
+            <button id="ai-btn-gemini" type="button" class="ai-seg-btn" data-provider="gemini">
+              <span class="ai-dot is-gemini" aria-hidden="true"></span>Gemini
+            </button>
+          </div>
         </div>
 
         <div id="site-row" class="row">
