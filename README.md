@@ -4,7 +4,7 @@
 
 [![Manifest V3](https://img.shields.io/badge/Chrome%20%2F%20Edge-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](manifest.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-2ea44f?style=flat-square)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-45%20passing%20(node%20--test)-2ea44f?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-46%20passing%20(node%20--test)-2ea44f?style=flat-square)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-e0a100?style=flat-square)](LICENSE)
 
 Web-to-claude is a lightweight, zero-dependency Chromium extension (Chrome, Edge, Brave, Arc) built for studying and researching across the web alongside **claude.ai** and **Notion**.

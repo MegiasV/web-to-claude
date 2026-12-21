@@ -115,6 +115,13 @@
     return {
       onPointerDown() {
         pointerDown = true;
+        if (!isPopupOpen && (activeText !== null || candidateRanges.length > 0)) {
+          clearCandidate();
+        }
+      },
+
+      onPointerCancel() {
+        pointerDown = false;
       },
 
       onPointerUp() {
@@ -127,18 +134,21 @@
           clearCandidate();
           return;
         }
+        if (pointerDown) {
+          return;
+        }
         evaluateCurrentSelection();
       },
 
       onSelectionChange() {
-        if (isPopupOpen) {
+        if (isPopupOpen || pointerDown) {
           return;
         }
         const nativeResult = applyCandidate(getNativeSelection());
         if (nativeResult.handled) {
           return;
         }
-        if (!hasFocus() || pointerDown) {
+        if (!hasFocus()) {
           return;
         }
         const multiResult = applyCandidate(getMultiBlockSelection());
@@ -267,6 +277,7 @@
       getState() {
         return {
           enabled,
+          pointerDown,
           activeText,
           hasHighlight,
           isPopupOpen,

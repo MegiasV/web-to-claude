@@ -244,5 +244,46 @@ test('setEnabled(false) suppresses popup pill on selections and clears open cand
   assert.deepEqual(h.calls.popupTargets.at(-1), { text: 'Texto en web silenciada', ranges: [r1] });
 });
 
+test('does not show popup while dragging (pointerDown) and reveals it only after pointerUp', () => {
+  const h = makeHarness();
+  const r1 = { id: 'r1' };
+  const r2 = { id: 'r2' };
+
+  // User presses mouse button and drags across text
+  h.controller.onPointerDown();
+  assert.equal(h.controller.getState().pointerDown, true);
+
+  h.setNative({ text: 'Texto parcial', ranges: [r1] });
+  h.controller.onSelectionChange();
+  assert.equal(h.calls.popupTargets.length, 0);
+  assert.equal(h.controller.getState().activeText, null);
+
+  // Continues dragging to a longer selection -> still hidden
+  h.setNative({ text: 'Texto parcial completo', ranges: [r2] });
+  h.controller.onSelectionChange();
+  assert.equal(h.calls.popupTargets.length, 0);
+  assert.equal(h.controller.getState().activeText, null);
+
+  // Releases mouse button -> popup appears with the final selection
+  h.controller.onPointerUp();
+  assert.equal(h.controller.getState().pointerDown, false);
+  assert.equal(h.controller.getState().activeText, 'Texto parcial completo');
+  assert.deepEqual(h.calls.popupTargets.at(-1), {
+    text: 'Texto parcial completo',
+    ranges: [r2]
+  });
+
+  // Starting a new drag hides the previous popup immediately
+  h.controller.onPointerDown();
+  assert.equal(h.calls.popupTargets.at(-1), null);
+  assert.equal(h.controller.getState().activeText, null);
+
+  // pointercancel resets pointerDown without showing a popup
+  h.controller.onPointerCancel();
+  assert.equal(h.controller.getState().pointerDown, false);
+  assert.equal(h.calls.popupTargets.at(-1), null);
+});
+
+
 
 

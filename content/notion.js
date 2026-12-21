@@ -2439,7 +2439,10 @@
         renderSelectionBar(currentTarget);
       } else {
         // Check if there is a >600-char selection valid for Notion on non-Notion sites.
-        const rawSel = !isNotionSite && pageEnabled ? getNativeSelection() : null;
+        const rawSel =
+          !isNotionSite && pageEnabled && !controller.getState().pointerDown
+            ? getNativeSelection()
+            : null;
         const trimmed = rawSel ? String(rawSel.text || '').trim() : '';
         if (trimmed.length > utils.MAX_SELECTION_LENGTH) {
           currentTarget = { text: trimmed, ranges: rawSel.ranges, allowClaude: false };
@@ -2457,7 +2460,7 @@
   document.addEventListener(
     'selectionchange',
     () => {
-      if (isCardOpen || isHoverEditing || isPickerOpen) {
+      if (isCardOpen || isHoverEditing || isPickerOpen || controller.getState().pointerDown) {
         return;
       }
       if (selectionTimer !== null) {
@@ -2477,6 +2480,10 @@
       if (isInsideOwnUi(event.target)) {
         return;
       }
+      if (selectionTimer !== null) {
+        clearTimeout(selectionTimer);
+        selectionTimer = null;
+      }
       if (isPickerOpen) {
         closePicker();
       }
@@ -2486,18 +2493,34 @@
       if (hoveredItem) {
         hideHoverCard(false);
       }
+      if (currentTarget) {
+        currentTarget = null;
+        hideAllSelectionPopup();
+      }
       controller.onPointerDown();
     },
     true
   );
 
-  document.addEventListener(
+  window.addEventListener(
     'pointerup',
     (event) => {
       if (isInsideOwnUi(event.target)) {
         return;
       }
+      if (selectionTimer !== null) {
+        clearTimeout(selectionTimer);
+        selectionTimer = null;
+      }
       setTimeout(() => controller.onPointerUp(), 0);
+    },
+    true
+  );
+
+  window.addEventListener(
+    'pointercancel',
+    () => {
+      controller.onPointerCancel();
     },
     true
   );
