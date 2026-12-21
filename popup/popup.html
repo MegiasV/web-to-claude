@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web → Claude &amp; Notion</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <div class="title-wrap">
+          <span class="dot" aria-hidden="true"></span>
+          <h1>Web → Claude &amp; Notion</h1>
+        </div>
+        <span id="status-badge" class="badge">Activo</span>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button id="tab-main-btn" class="tab is-active" type="button" role="tab" aria-selected="true">Principal</button>
+        <button id="tab-settings-btn" class="tab" type="button" role="tab" aria-selected="false">Ajustes</button>
+      </nav>
+
+      <!-- TAB 1: PRINCIPAL -->
+      <section id="tab-main" class="tab-panel">
+        <div class="row">
+          <div class="row-copy">
+            <div class="row-title">Extensión activa</div>
+            <div class="row-sub">Claude + Notion en cualquier web</div>
+          </div>
+          <label class="switch">
+            <input id="toggle-global" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div id="site-row" class="row">
+          <div class="row-copy">
+            <div class="row-title">Activa en esta web</div>
+            <div id="site-host" class="row-sub host">—</div>
+          </div>
+          <label class="switch">
+            <input id="toggle-site" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <p id="site-note" class="info-note" hidden></p>
+
+        <!-- Notion Destination Block -->
+        <div id="notion-missing-box" class="callout" hidden>
+          <div class="callout-text">Conecta tu token de Notion (<code>ntn_…</code>) para guardar subrayados y notas.</div>
+          <button id="go-setup-btn" type="button" class="btn-secondary">Configurar Notion</button>
+        </div>
+
+        <div id="notion-ready-box" class="block-group" hidden>
+          <div class="block-head">
+            <span class="section-label">Página destino en Notion</span>
+            <button id="toggle-search-btn" type="button" class="link-btn">Cambiar</button>
+          </div>
+          <div id="current-target" class="target-pill is-empty">Ninguna seleccionada</div>
+
+          <div id="search-drawer" class="search-drawer" hidden>
+            <div class="picker-head">
+              <input id="notion-search" type="search" class="field" placeholder="Buscar página en Notion…" />
+              <button id="picker-sort-btn" type="button" class="tool-btn" title="Alternar A–Z / Recién editadas">A–Z</button>
+              <button id="picker-refresh-btn" type="button" class="tool-btn" title="Actualizar páginas">↻</button>
+            </div>
+            <ul id="search-results" class="result-list"></ul>
+            <div id="search-msg" class="msg"></div>
+          </div>
+
+          <div class="block-head spaced">
+            <span class="section-label">Nota sobre esta web</span>
+            <button id="open-floating-note-btn" type="button" class="link-btn">Ventana flotante</button>
+          </div>
+          <textarea id="page-note-input" class="field note-area" rows="2" placeholder="Escribe una nota… (Ctrl+Intro para guardar)"></textarea>
+          <div class="inline-end">
+            <span id="page-note-msg" class="msg"></span>
+            <button id="save-page-note-btn" type="button" class="btn-primary">Guardar nota</button>
+          </div>
+
+          <div id="highlights-section" class="highlights-section" hidden>
+            <div class="block-head spaced">
+              <span id="highlights-count" class="section-label">En esta web (0)</span>
+            </div>
+            <ul id="page-highlights" class="hl-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: AJUSTES -->
+      <section id="tab-settings" class="tab-panel" hidden>
+        <div class="block-group">
+          <div class="section-label">Integración de Notion</div>
+          <div id="token-connected-row" class="row" hidden>
+            <div class="row-copy">
+              <div class="row-title">Token conectado</div>
+              <div class="row-sub">Guardado solo en tu navegador</div>
+            </div>
+            <button id="change-token-btn" type="button" class="btn-secondary">Cambiar</button>
+          </div>
+
+          <div id="token-setup-box">
+            <ol class="steps">
+              <li>Crea una integración en <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">notion.so/profile/integrations</a>.</li>
+              <li>Copia el <em>Internal Integration Secret</em> (<code>ntn_…</code>).</li>
+              <li>En cada página destino: <strong>⋯ → Conexiones</strong> → añade tu integración.</li>
+            </ol>
+            <input id="notion-token-input" type="password" class="field" placeholder="ntn_…" />
+            <div class="inline-end">
+              <span id="token-msg" class="msg"></span>
+              <button id="save-token-btn" type="button" class="btn-primary">Conectar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-copy">
+            <div class="row-title">Color por defecto</div>
+            <div class="row-sub">Para atajo Alt+Shift+H y menú contextual</div>
+          </div>
+          <select id="default-color" class="select">
+            <option value="yellow">Amarillo</option>
+            <option value="green">Verde</option>
+            <option value="blue">Azul</option>
+            <option value="pink">Rosa</option>
+            <option value="purple">Morado</option>
+            <option value="orange">Naranja</option>
+            <option value="red">Rojo</option>
+            <option value="gray">Gris</option>
+          </select>
+        </div>
+
+        <div id="muted-section" class="block-group" hidden>
+          <div class="section-label">Webs silenciadas</div>
+          <ul id="muted-list" class="muted-list"></ul>
+        </div>
+
+        <footer class="footer-note">
+          Atajos: <code>Alt+Shift+H</code> subrayar a Notion · <code>Alt+Shift+N</code> nota flotante
+        </footer>
+      </section>
+    </main>
+
+    <script src="../shared/selection-utils.js"></script>
+    <script src="../shared/page-picker.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

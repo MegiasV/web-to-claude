@@ -1,0 +1,47 @@
+/* Exact match to Claude's warm highlight (#FEF0D0 over white) while staying translucent in dark mode */
+::highlight(notion-claude-sel),
+::highlight(ncc-hl-yellow),
+::highlight(ncc-hl-default) {
+  background-color: rgba(250, 187, 41, 0.22);
+  color: inherit;
+}
+
+::highlight(ncc-hl-green) {
+  background-color: rgba(46, 170, 95, 0.2);
+  color: inherit;
+}
+
+::highlight(ncc-hl-blue) {
+  background-color: rgba(59, 130, 246, 0.18);
+  color: inherit;
+}
+
+::highlight(ncc-hl-pink) {
+  background-color: rgba(232, 79, 138, 0.18);
+  color: inherit;
+}
+
+::highlight(ncc-hl-purple) {
+  background-color: rgba(147, 83, 211, 0.18);
+  color: inherit;
+}
+
+::highlight(ncc-hl-orange) {
+  background-color: rgba(238, 126, 48, 0.21);
+  color: inherit;
+}
+
+::highlight(ncc-hl-red) {
+  background-color: rgba(229, 72, 77, 0.19);
+  color: inherit;
+}
+
+::highlight(ncc-hl-gray) {
+  background-color: rgba(140, 138, 132, 0.22);
+  color: inherit;
+}
+
+::highlight(ncc-hl-pulse) {
+  background-color: rgba(201, 100, 66, 0.34);
+  color: inherit;
+}

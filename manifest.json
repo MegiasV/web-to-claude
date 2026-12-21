@@ -1,0 +1,95 @@
+{
+  "manifest_version": 3,
+  "name": "Web → Claude & Notion",
+  "version": "3.1.0",
+  "description": "Subraya texto en cualquier web para preguntar en claude.ai (sin APIs) o guardarlo con notas en tu Notion.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "https://api.notion.com/*"
+  ],
+  "action": {
+    "default_title": "Web → Claude & Notion",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "save-selection": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Guardar la selección actual en Notion"
+    },
+    "add-note": {
+      "suggested_key": {
+        "default": "Alt+Shift+N"
+      },
+      "description": "Abrir nota flotante sobre la web para Notion"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "exclude_matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "content/guard.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "exclude_matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "shared/selection-utils.js",
+        "shared/page-picker.js",
+        "shared/text-anchor.js",
+        "shared/notion-controller.js",
+        "shared/page-highlights-controller.js",
+        "content/notion.js"
+      ],
+      "css": [
+        "content/notion.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://claude.ai/*"
+      ],
+      "js": [
+        "shared/selection-utils.js",
+        "shared/claude-controller.js",
+        "content/claude.js"
+      ],
+      "css": [
+        "content/claude.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
